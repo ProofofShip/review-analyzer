@@ -83,7 +83,12 @@ pytest
 review-analyzer/
 ├── review_analyzer/          # Main package
 │   ├── __init__.py          # Package initialization
-│   └── cli.py               # CLI entry point
+│   ├── cli.py               # CLI entry point
+│   ├── config.py            # Configuration management
+│   ├── config_keys.py       # Configuration key definitions
+│   ├── constants.py         # Constants and defaults
+│   ├── parser.py            # Tree-sitter AST parser
+│   └── graph.py             # In-memory knowledge graph
 ├── tests/                   # Test suite
 ├── pyproject.toml           # Project metadata and dependencies
 ├── LICENSE                  # MIT License
