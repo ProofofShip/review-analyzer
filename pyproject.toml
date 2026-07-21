@@ -1,0 +1,67 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "review-analyzer"
+version = "0.1.0"
+description = "Structural code review analysis using AST-based knowledge graphs"
+readme = {file = "README.md", content-type = "text/markdown"}
+license = "MIT"
+requires-python = ">=3.10"
+authors = [
+    { name = "FrankDan77" },
+]
+keywords = ["code-review", "static-analysis", "knowledge-graph", "tree-sitter"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Software Development :: Quality Assurance",
+]
+dependencies = [
+    "tree-sitter>=0.23.0,<1",
+    "tree-sitter-language-pack>=0.3.0,<1",
+    "pyyaml>=6.0,<7",
+    "networkx>=3.2,<4",
+    "watchdog>=4.0.0,<7",
+    "tomli>=2.0.0,<3; python_version < '3.11'",
+]
+
+[project.urls]
+Repository = "https://github.com/FrankDan77/review-analyzer"
+
+[project.scripts]
+review-analyzer = "review_analyzer.cli:main"
+
+[project.optional-dependencies]
+embeddings = [
+    "sentence-transformers>=3.0.0,<6",
+    "numpy>=1.26,<3",
+]
+communities = [
+    "igraph>=0.11.0",
+]
+dev = [
+    "pytest>=8.0,<9",
+    "pytest-cov>=4.0,<8",
+    "ruff>=0.3.0,<1",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["review_analyzer"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+python_classes = ["Test*"]
+python_functions = ["test_*"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
