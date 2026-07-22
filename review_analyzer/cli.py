@@ -3,8 +3,12 @@
 Usage:
     review-analyzer --version
     review-analyzer --help
-    review-analyzer build
-    review-analyzer status
+    review-analyzer build [--repo PATH]
+    review-analyzer query <pattern> <node-id> [--repo PATH]
+    review-analyzer install [--platform PLATFORM]
+    review-analyzer uninstall [--repo PATH]
+    review-analyzer serve [--repo PATH]
+    review-analyzer status [--repo PATH]
 """
 
 from __future__ import annotations
@@ -65,6 +69,68 @@ def main() -> None:
         type=str,
         help="Repository path (default: current directory)",
     )
+    build_parser.add_argument(
+        "--full",
+        action="store_true",
+        help="Full rebuild (re-parse all files)",
+    )
+    
+    # query command
+    query_parser = subparsers.add_parser(
+        "query",
+        help="Query the code graph for relationships",
+    )
+    query_parser.add_argument(
+        "pattern",
+        type=str,
+        choices=["callers_of", "callees_of", "imports_of", "importers_of", "tests_for"],
+        help="Query pattern",
+    )
+    query_parser.add_argument(
+        "node_id",
+        type=str,
+        help="Target node identifier (function/class/module name)",
+    )
+    query_parser.add_argument(
+        "--repo",
+        type=str,
+        help="Repository path (default: current directory)",
+    )
+    
+    # install command
+    install_parser = subparsers.add_parser(
+        "install",
+        help="Install MCP server configuration for AI coding platforms",
+    )
+    install_parser.add_argument(
+        "--platform",
+        type=str,
+        choices=["claude", "cursor", "all"],
+        default="all",
+        help="Target platform (default: all)",
+    )
+    
+    # uninstall command
+    uninstall_parser = subparsers.add_parser(
+        "uninstall",
+        help="Uninstall MCP server configuration",
+    )
+    uninstall_parser.add_argument(
+        "--repo",
+        type=str,
+        help="Repository path (default: current directory)",
+    )
+    
+    # serve command
+    serve_parser = subparsers.add_parser(
+        "serve",
+        help="Start the MCP server (stdio transport)",
+    )
+    serve_parser.add_argument(
+        "--repo",
+        type=str,
+        help="Repository path (default: current directory)",
+    )
     
     # status command
     status_parser = subparsers.add_parser(
@@ -85,9 +151,56 @@ def main() -> None:
     
     if args.command == "build":
         print(f"review-analyzer {_get_version()}")
-        print("Build command: not yet implemented")
+        print("Build command: graph indexing not yet implemented")
+        print(f"  Repository: {args.repo or '.'}")
+        if hasattr(args, 'full') and args.full:
+            print("  Mode: full rebuild")
+        else:
+            print("  Mode: incremental update")
+        sys.exit(0)
+    
+    elif args.command == "query":
+        print(f"review-analyzer {_get_version()}")
+        print("Query command: graph queries not yet implemented")
+        print(f"  Pattern: {args.pattern}")
+        print(f"  Node ID: {args.node_id}")
         print(f"  Repository: {args.repo or '.'}")
         sys.exit(0)
+    
+    elif args.command == "install":
+        print(f"review-analyzer {_get_version()}")
+        print("Install command: MCP configuration not yet implemented")
+        print(f"  Platform: {args.platform}")
+        print()
+        print("This would write MCP server configuration to:")
+        if args.platform in ("claude", "all"):
+            print("  - .mcp.json (for Claude Desktop)")
+        if args.platform in ("cursor", "all"):
+            print("  - .cursorrules or CLAUDE.md (for Cursor)")
+        sys.exit(0)
+    
+    elif args.command == "uninstall":
+        print(f"review-analyzer {_get_version()}")
+        print("Uninstall command: not yet implemented")
+        print(f"  Repository: {args.repo or '.'}")
+        sys.exit(0)
+    
+    elif args.command == "serve":
+        print(f"review-analyzer {_get_version()}")
+        print("Starting MCP server...")
+        print(f"  Repository: {args.repo or '.'}")
+        print()
+        
+        # Import and run the MCP server
+        try:
+            from review_analyzer.main import main as mcp_main
+            mcp_main(repo_root=args.repo, transport="stdio")
+        except KeyboardInterrupt:
+            print("\nServer stopped by user")
+            sys.exit(0)
+        except Exception as e:
+            print(f"Error starting MCP server: {e}")
+            sys.exit(1)
     
     elif args.command == "status":
         print(f"review-analyzer {_get_version()}")
