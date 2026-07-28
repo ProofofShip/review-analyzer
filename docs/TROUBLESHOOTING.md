@@ -1,190 +1,467 @@
-# Troubleshooting
+# Troubleshooting Guide
 
-## Quick reference for common install/setup problems
+This guide covers common issues and their solutions when using review-analyzer.
 
-Four issues account for most support questions. Check these first:
+## Installation Issues
 
-### 1. `Hooks use a matcher + hooks array` error in `.claude/settings.json`
+### Command Not Found
 
-**You're on a pre-v2.2.3 release.** v2.2.1 and v2.2.2 shipped a broken hook schema — flat `{matcher, command, timeout}` entries without the required nested `hooks: []` array, timeouts in milliseconds instead of seconds, and a `PreCommit` event that isn't a real Claude Code event. PR #208 (shipped in v2.2.3) rewrote the generator to emit the correct v1.x+ schema.
+**Problem:** After installing, the `review-analyzer` command is not found.
 
-**Fix:**
+**Solution:**
 
-```bash
-pip install --upgrade code-review-graph   # → v2.2.4 or later
-cd /path/to/your/project
-code-review-graph install                 # rewrites .claude/settings.json
-```
+The installation directory is not on your PATH. Try one of these approaches:
 
-The re-install merge-replaces the entire broken `hooks` block with the new nested format and drops a real git pre-commit hook into the hooks directory resolved via `git rev-parse --git-path hooks` — typically `.git/hooks/pre-commit`, but linked worktrees and `core.hooksPath` (husky) setups are handled too. That's where "check before commit" lives in v2.2.3+, not in Claude Code settings.
+1. **Run as a Python module:**
+   ```bash
+   python -m review_analyzer --version
+   ```
 
-Valid Claude Code hook events are: `PreToolUse`, `PostToolUse`, `UserPromptSubmit`, `Stop`, `SubagentStop`, `SessionStart`, `SessionEnd`, `PreCompact`, `Notification`. There is no `PreCommit`.
+2. **Install with pipx (recommended):**
+   ```bash
+   pip uninstall review-analyzer
+   pipx install review-analyzer
+   ```
 
-### 2. `code-review-graph: command not found` after `pip install`
+3. **Add pip's bin directory to PATH:**
+   ```bash
+   # Find the installation location
+   pip show review-analyzer
+   
+   # Add the bin directory to your PATH in ~/.bashrc or ~/.zshrc
+   export PATH="$HOME/.local/bin:$PATH"
+   ```
 
-`pip install` put the console script into a `bin/` directory that isn't on your `$PATH`. Four fixes, in order of recommendation:
+### Python Version Error
 
-**Option 1 — Use `pipx` (cleanest):**
+**Problem:** Error message "review-analyzer requires Python 3.10 or higher."
 
-```bash
-pip uninstall code-review-graph
-pipx install code-review-graph
-```
+**Solution:**
 
-`pipx` installs CLI tools in an isolated venv. If the command is not found afterwards, run `pipx ensurepath` or add `~/.local/bin` to your PATH.
-
-**Option 2 — Use `uvx` (no install needed):**
-
-```bash
-uvx code-review-graph install
-uvx code-review-graph build
-```
-
-**Option 3 — Run it as a Python module (always works):**
+Check your Python version:
 
 ```bash
-python -m code_review_graph install
-python -m code_review_graph build
+python --version
 ```
 
-**Option 4 — Fix PATH manually:**
+If you have Python 3.10+ but it's not the default, try:
 
 ```bash
-pip show code-review-graph | grep Location
-# Find the sibling `bin/` directory; on macOS user installs this is
-# typically ~/Library/Python/3.X/bin. Add it to your shell rc:
-echo 'export PATH="$HOME/Library/Python/3.12/bin:$PATH"' >> ~/.zshrc
-source ~/.zshrc
+python3.10 -m pip install review-analyzer
+python3.10 -m review_analyzer --version
 ```
 
-### 3. Is code-review-graph project-scoped or user-scoped?
-
-**Both** — four different pieces, each scoped differently:
-
-| Piece                         | Scope          | Where                                                            |
-|-------------------------------|----------------|------------------------------------------------------------------|
-| The Python package            | User-scoped    | Install once via `pip`/`pipx`/`uvx`                              |
-| The graph database            | Project-scoped | `.code-review-graph/graph.db` inside each project                |
-| MCP server config (`.mcp.json`) | Project-scoped | Claude Code launches one MCP server per project, with `cwd=<project>` |
-| Multi-repo registry           | User-scoped    | `~/.code-review-graph/registry.json` (only for `cross_repo_search`) |
-
-**TL;DR**: install the tool **once**, then run `code-review-graph install && code-review-graph build` inside **each** project you want graph-aware reviews in.
-
-### 4. Using a venv? You must update `settings.json` manually
-
-Claude Code hooks and MCP tool paths in `.claude/settings.json` are **hardcoded at install time**. If you switch to (or create) a virtual environment after running `code-review-graph install`, the paths will still point to the old interpreter and the server will silently fail or use the wrong Python.
-
-**Fix — update the `command`/`args` in `.mcp.json` and any hook commands in `.claude/settings.json` to match your venv:**
-
-```json
-// .mcp.json — point to your venv's Python or uvx inside the venv
-{
-  "mcpServers": {
-    "code-review-graph": {
-      "command": "/path/to/your/venv/bin/uvx",
-      "args": ["code-review-graph", "serve"]
-    }
-  }
-}
-```
-
-Or simply re-run `code-review-graph install` **from within the activated venv** so the paths are regenerated correctly:
+Or create an alias in your shell configuration:
 
 ```bash
-source .venv/bin/activate          # activate your venv first
-code-review-graph install          # rewrites .mcp.json and hook paths
+alias review-analyzer="python3.10 -m review_analyzer"
 ```
 
-Then fully quit and reopen Claude Code so it picks up the new config.
+### Import Errors
 
-### 5. "I built the graph but Claude Code doesn't see it in a new session"
+**Problem:** `ModuleNotFoundError` or `ImportError` when running review-analyzer.
 
-Most likely causes, ranked:
+**Solution:**
 
-1. **You didn't restart Claude Code after `install`.** Claude Code reads `.mcp.json` at startup — if you ran `install` in one session, fully quit and reopen Claude Code for the MCP server to register.
-2. **New session's `cwd` is a different directory.** The MCP server is launched with `cwd=<project>` and it reads `.code-review-graph/graph.db` from there. If your new session opened in a parent folder or a different project, it won't find the graph you built.
-3. **You ran `build` but not `install`.** `build` creates `graph.db`; `install` is what registers the MCP server with Claude Code via `.mcp.json`. You need both.
-4. **MCP server is crashing on startup.** Run `/mcp` inside Claude Code to see server status, or check `~/Library/Logs/Claude/mcp*.log` on macOS.
-
-**Quick checklist:**
+Reinstall with dependencies:
 
 ```bash
-cd /path/to/your/project
-code-review-graph status    # should print Files/Nodes/Edges from the built graph
-ls .mcp.json                # should exist
-cat .mcp.json               # should reference `code-review-graph serve`
-# then: fully quit Claude Code and reopen it inside this project
+pip uninstall review-analyzer
+pip install --upgrade review-analyzer
 ```
 
-If `status` shows the graph but `/mcp` in the new session doesn't list `code-review-graph`, the `.mcp.json` isn't in the session's `cwd` — re-run `code-review-graph install` from the correct project root.
+If you're using a virtual environment, make sure it's activated before installing.
 
----
+## Configuration Issues
 
-## Database lock errors
-The graph uses SQLite with WAL mode. If you see lock errors:
-- Ensure only one build process runs at a time
-- The database auto-recovers; just retry
-- Delete `.code-review-graph/graph.db-wal` and `.code-review-graph/graph.db-shm` if corrupt
+### MCP Configuration Not Found
 
-## Large repositories (>10k files)
-- First build may take 30-60 seconds
-- Subsequent incremental updates are fast (<2s)
-- Add more ignore patterns to `.code-review-graphignore`:
-  ```
-  generated/**
-  vendor/**
-  *.min.js
-  ```
+**Problem:** AI assistant doesn't recognize the MCP server.
 
-## Missing nodes after build
-- Check that the file's language is supported (see [FEATURES.md](FEATURES.md))
-- Check that the file isn't matched by an ignore pattern
-- Run with `full_rebuild=True` to force a complete re-parse
+**Solution:**
 
-## Graph seems stale
-- Hooks auto-update on edit/commit
-- If stale, run `/code-review-graph:build-graph` manually
-- Check that hooks are configured in `.claude/settings.json` (re-run `code-review-graph install` to regenerate)
+1. Make sure you ran `install` in the correct directory:
+   ```bash
+   cd /path/to/your/project
+   review-analyzer install
+   ```
 
-## Embeddings not working
-- Install with: `pip install "code-review-graph[embeddings]"`
-- Run `embed_graph_tool` to compute vectors
-- First embedding run downloads the model (~90MB, one time)
+2. Check that `.mcp.json` was created:
+   ```bash
+   ls .mcp.json
+   ```
 
-## MCP server won't start
-- Verify `uv` is installed (`uv --version`; install with `pip install uv` or `brew install uv`)
-- Check that `uvx code-review-graph serve` runs without errors
-- If using a custom `.mcp.json`, ensure it uses `"command": "uvx"` with `"args": ["code-review-graph", "serve"]`
-- Re-run `code-review-graph install` to regenerate the config
+3. Restart your AI assistant completely (quit and reopen).
 
-## Windows / WSL
+### MCP Server Fails to Start
 
-- Upgrade to v2.3.6+ if `daemon status` crashes with WinError 87 (#511) or CLI `detect-changes` maps 0 functions on Windows (#528) — both are fixed there
-- Use forward slashes in paths when passing `repo_root` to MCP tools
-- In WSL, ensure `uv` is installed inside WSL (not the Windows version): `curl -LsSf https://astral.sh/uv/install.sh | sh`
-- If `uv` is not found after install, add `~/.cargo/bin` to your PATH
-- File watching (`code-review-graph watch`) may have delays on WSL1 due to filesystem event limitations; WSL2 is recommended
-- On Windows native (non-WSL), long path support may need to be enabled: `git config --system core.longpaths true`
+**Problem:** AI assistant reports that the MCP server failed to start.
 
-## Community detection requires igraph
+**Solution:**
 
-- Install with: `pip install "code-review-graph[communities]"`
-- Without igraph, community detection falls back to file-based grouping (less precise but functional)
+1. Try starting the server manually to see the error:
+   ```bash
+   review-analyzer serve
+   ```
 
-## Wiki generation with LLM summaries
+2. Check that the repository path is correct in `.mcp.json`.
 
-- Install with: `pip install "code-review-graph[wiki]"`
-- Requires a running Ollama instance for LLM-powered summaries
-- Without Ollama, wiki pages are generated with structural information only (no prose summaries)
+3. Verify that review-analyzer is installed and accessible:
+   ```bash
+   which review-analyzer
+   review-analyzer --version
+   ```
 
-## Optional dependency groups
+4. If using a virtual environment, reinstall after activating:
+   ```bash
+   source venv/bin/activate
+   review-analyzer install
+   ```
 
-If a tool returns an ImportError, install the relevant optional group:
-- `pip install "code-review-graph[embeddings]"` for semantic search
-- `pip install "code-review-graph[google-embeddings]"` for Google Gemini embeddings
-- OpenAI-compatible and MiniMax embeddings use stdlib HTTP clients and require only their environment variables
-- `pip install "code-review-graph[communities]"` for igraph-based community detection
-- `pip install "code-review-graph[enrichment]"` for Python call-resolution enrichment via Jedi
-- `pip install "code-review-graph[eval]"` for evaluation benchmarks (matplotlib)
-- `pip install "code-review-graph[wiki]"` for wiki LLM summaries (ollama)
-- `pip install "code-review-graph[all]"` for everything
+## Graph Building Issues
+
+### Build Command Hangs
+
+**Problem:** `review-analyzer build` appears to hang or takes a very long time.
+
+**Solution:**
+
+1. Check if you have a very large codebase. Building the graph for thousands of files can take 1-2 minutes initially.
+
+2. Check that you're not accidentally indexing large dependency directories. Add ignore patterns to your `pyproject.toml`:
+
+   ```toml
+   [tool.review-analyzer]
+   ignore_patterns = [
+       "**/node_modules/**",
+       "**/__pycache__/**",
+       "**/venv/**",
+       "**/dist/**",
+       "**/build/**",
+   ]
+   ```
+
+3. Try with a specific directory to verify it's working:
+   ```bash
+   review-analyzer build --repo /path/to/small/project
+   ```
+
+### No Nodes Found
+
+**Problem:** `review-analyzer status` shows 0 nodes after building.
+
+**Solution:**
+
+1. Check that your repository contains supported file types:
+   ```bash
+   review-analyzer build
+   review-analyzer status
+   ```
+
+2. Verify the repository path:
+   ```bash
+   review-analyzer build --repo .
+   ```
+
+3. Check for ignore patterns that might be excluding all files.
+
+4. Try a full rebuild:
+   ```bash
+   review-analyzer build --full
+   ```
+
+### Graph Appears Outdated
+
+**Problem:** Queries return stale results after making code changes.
+
+**Solution:**
+
+Run an incremental update:
+
+```bash
+review-analyzer build
+```
+
+Or force a full rebuild:
+
+```bash
+review-analyzer build --full
+```
+
+## Query Issues
+
+### Query Returns No Results
+
+**Problem:** `review-analyzer query` returns empty results for a function you know exists.
+
+**Solution:**
+
+1. Check that the graph is built:
+   ```bash
+   review-analyzer status
+   ```
+
+2. Verify the node name is correct (case-sensitive):
+   ```bash
+   review-analyzer query callers_of MyFunction
+   ```
+
+3. Try searching first to find the exact name:
+   ```bash
+   # Use MCP tool through AI assistant
+   semantic_search_nodes_tool(query="MyFunction")
+   ```
+
+4. Rebuild the graph if results seem stale:
+   ```bash
+   review-analyzer build --full
+   ```
+
+### Query Pattern Not Recognized
+
+**Problem:** Error message "Unknown pattern: <pattern>."
+
+**Solution:**
+
+Use one of the supported patterns:
+- `callers_of`
+- `callees_of`
+- `imports_of`
+- `importers_of`
+- `tests_for`
+
+Example:
+
+```bash
+review-analyzer query callers_of my_function
+```
+
+## MCP Tool Issues
+
+### Tools Not Available in AI Assistant
+
+**Problem:** AI assistant doesn't show review-analyzer tools.
+
+**Solution:**
+
+1. Verify installation:
+   ```bash
+   cat .mcp.json
+   ```
+
+2. Restart your AI assistant completely.
+
+3. Check that the MCP server is configured correctly in the AI assistant's settings.
+
+4. Try manually starting the server to verify it works:
+   ```bash
+   review-analyzer serve
+   ```
+
+### Tool Returns Errors
+
+**Problem:** MCP tools return error messages when called from AI assistant.
+
+**Solution:**
+
+1. Check that the graph is built:
+   ```bash
+   review-analyzer status
+   ```
+
+2. Build the graph if needed:
+   ```bash
+   review-analyzer build
+   ```
+
+3. Check the tool parameters match the expected types (see [Commands Reference](COMMANDS.md)).
+
+4. Try the equivalent CLI command to see if it's a graph issue:
+   ```bash
+   review-analyzer query callers_of my_function
+   ```
+
+## Performance Issues
+
+### Build Takes Too Long
+
+**Problem:** Initial build takes more than a few minutes.
+
+**Solution:**
+
+1. Check how many files are being indexed:
+   ```bash
+   find . -type f -name "*.py" -o -name "*.js" | wc -l
+   ```
+
+2. Add ignore patterns for large dependency directories:
+   ```toml
+   [tool.review-analyzer]
+   ignore_patterns = [
+       "**/node_modules/**",
+       "**/venv/**",
+       "**/.git/**",
+   ]
+   ```
+
+3. Consider if you need to index the entire repository or just specific subdirectories:
+   ```bash
+   review-analyzer build --repo ./src
+   ```
+
+### High Memory Usage
+
+**Problem:** review-analyzer uses too much memory.
+
+**Solution:**
+
+1. This is typically only an issue with very large codebases (10,000+ files).
+
+2. Add more aggressive ignore patterns.
+
+3. Process subdirectories separately if needed.
+
+## File Permission Issues
+
+### Cannot Write to Directory
+
+**Problem:** "Permission denied" when trying to create `.review-analyzer/`.
+
+**Solution:**
+
+1. Check directory permissions:
+   ```bash
+   ls -la
+   ```
+
+2. Make sure you have write access to the project directory.
+
+3. If working in a read-only location, use a different directory:
+   ```bash
+   export REVIEW_ANALYZER_DATA_DIR=/path/to/writable/location
+   review-analyzer build
+   ```
+
+### Cannot Read Source Files
+
+**Problem:** Build fails with "Permission denied" for source files.
+
+**Solution:**
+
+1. Check file permissions:
+   ```bash
+   ls -la /path/to/file
+   ```
+
+2. Make sure the files are readable by your user.
+
+## Platform-Specific Issues
+
+### macOS: Code Signing Issues
+
+**Problem:** macOS blocks review-analyzer as an unidentified developer.
+
+**Solution:**
+
+This should not happen with pip-installed Python packages, but if it does:
+
+1. Check if you're using the system Python (not recommended).
+
+2. Install Python 3.10+ from python.org or use homebrew:
+   ```bash
+   brew install python@3.10
+   ```
+
+3. Reinstall review-analyzer with the new Python.
+
+### Windows: Path Issues
+
+**Problem:** Path separators cause issues on Windows.
+
+**Solution:**
+
+1. Use forward slashes in paths:
+   ```bash
+   review-analyzer build --repo C:/Users/Name/project
+   ```
+
+2. Or use raw strings in Python code:
+   ```python
+   r"C:\Users\Name\project"
+   ```
+
+### Linux: AppArmor or SELinux Restrictions
+
+**Problem:** Security policies block file access.
+
+**Solution:**
+
+1. Check if security policies are preventing file access:
+   ```bash
+   sudo ausearch -m avc -ts recent
+   ```
+
+2. Adjust policies if needed, or run review-analyzer with appropriate permissions.
+
+## Getting Help
+
+If you've tried these solutions and still have issues:
+
+1. Check the [FAQ](FAQ.md) for more common questions.
+
+2. Review the [Usage Guide](USAGE.md) for detailed usage information.
+
+3. Open an issue on GitHub with:
+   - review-analyzer version: `review-analyzer --version`
+   - Python version: `python --version`
+   - Operating system
+   - Complete error message
+   - Steps to reproduce
+
+   GitHub Issues: https://github.com/FrankDan77/review-analyzer/issues
+
+## Diagnostic Commands
+
+These commands help diagnose issues:
+
+```bash
+# Check version
+review-analyzer --version
+
+# Check Python version
+python --version
+
+# Verify installation
+python -m review_analyzer --version
+
+# Check graph status
+review-analyzer status
+
+# Test MCP server
+review-analyzer serve
+
+# Check configuration
+cat .mcp.json
+
+# Check environment
+env | grep REVIEW_ANALYZER
+```
+
+## Clean Slate
+
+If all else fails, start fresh:
+
+```bash
+# Remove graph data
+rm -rf .review-analyzer/
+
+# Uninstall and reinstall
+pip uninstall review-analyzer
+pip install --upgrade review-analyzer
+
+# Reconfigure
+review-analyzer install
+
+# Rebuild graph
+review-analyzer build --full
+```

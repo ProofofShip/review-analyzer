@@ -1,407 +1,470 @@
-# All Available Commands
+# Commands Reference
 
-## Skills and Slash Commands
-
-These commands are installed for clients that support project skills or slash-command style workflows.
-
-### `/code-review-graph:build-graph`
-Build or update the knowledge graph.
-- First time: performs a full build
-- Subsequent: incremental update (only changed files)
-
-### `/code-review-graph:review-delta`
-Review only changes since last commit.
-- Auto-detects changed files via git diff
-- Computes blast radius (2-hop default)
-- Generates structured review with guidance
-
-### `/code-review-graph:review-pr`
-Review a PR or branch diff.
-- Uses main/master as base
-- Full impact analysis across all PR commits
-- Structured output with risk assessment
-
-## MCP Tools
-
-### Core Tools
-
-#### `build_or_update_graph_tool`
-```
-full_rebuild: bool = False           # True for full re-parse
-repo_root: str | None                # Auto-detected
-base: str = "HEAD~1"                 # VCS diff base for incremental updates
-postprocess: str = "full"            # "full", "minimal", or "none"
-recurse_submodules: bool | None      # Falls back to CRG_RECURSE_SUBMODULES
-```
-
-#### `run_postprocess_tool`
-```
-flows: bool = True
-communities: bool = True
-fts: bool = True
-repo_root: str | None
-```
-
-#### `get_minimal_context_tool`
-```
-task: str = ""                       # What you are doing
-changed_files: list[str] | None      # Auto-detected from VCS when omitted
-repo_root: str | None
-base: str = "HEAD~1"
-```
-
-#### `get_impact_radius_tool`
-```
-changed_files: list[str] | None  # Auto-detected from VCS
-max_depth: int = 2               # Hops in graph
-repo_root: str | None
-base: str = "HEAD~1"
-detail_level: str = "standard"   # "standard" or "minimal"
-```
-Relevant responses may include compact estimated `context_savings` metadata.
-
-#### `query_graph_tool`
-```
-pattern: str    # callers_of, callees_of, imports_of, importers_of,
-                # children_of, tests_for, inheritors_of, file_summary
-target: str     # Node name, qualified name, or file path
-repo_root: str | None
-detail_level: str = "standard"   # "standard" or "minimal"
-```
-
-#### `get_review_context_tool`
-```
-changed_files: list[str] | None
-max_depth: int = 2
-include_source: bool = True
-max_lines_per_file: int = 200
-repo_root: str | None
-base: str = "HEAD~1"
-detail_level: str = "standard"   # "standard" or "minimal"
-```
-Relevant responses may include compact estimated `context_savings` metadata.
-
-#### `traverse_graph_tool`
-```
-query: str
-depth: int = 3                  # 1-6
-mode: str = "bfs"               # "bfs" or "dfs"
-token_budget: int = 2000
-repo_root: str | None
-```
-
-#### `semantic_search_nodes_tool`
-```
-query: str           # Search string
-kind: str | None     # File, Class, Function, Type, Test
-limit: int = 20
-repo_root: str | None
-model: str | None    # Embedding model (falls back to CRG_EMBEDDING_MODEL env var)
-provider: str | None # local, openai, google, minimax
-detail_level: str = "standard"
-```
-
-#### `embed_graph_tool`
-```
-repo_root: str | None
-model: str | None    # Embedding model name
-provider: str | None # local, openai, google, minimax
-```
-Local embeddings require: `pip install "code-review-graph[embeddings]"`. Cloud providers use stdlib HTTP clients and require their provider environment variables.
-
-#### `list_graph_stats_tool`
-```
-repo_root: str | None
-```
-
-#### `find_large_functions_tool`
-```
-min_lines: int = 50                # Minimum line count threshold
-kind: str | None                   # File, Class, Function, or Test
-file_path_pattern: str | None      # Filter by file path substring
-limit: int = 50                    # Max results to return
-repo_root: str | None
-```
-
-#### `get_docs_section_tool`
-```
-section_name: str    # usage, review-delta, review-pr, commands, legal, watch, embeddings, languages, troubleshooting
-```
-
-### Flow Tools
-
-#### `list_flows_tool`
-```
-sort_by: str = "criticality"  # criticality, depth, node_count, file_count, name
-limit: int = 50
-kind: str | None              # Filter by entry point kind (e.g. "Test", "Function")
-repo_root: str | None
-detail_level: str = "standard"
-```
-
-#### `get_flow_tool`
-```
-flow_id: int | None          # Database ID from list_flows_tool
-flow_name: str | None        # Name to search (partial match)
-include_source: bool = False # Include source snippets for each step
-repo_root: str | None
-```
-
-#### `get_affected_flows_tool`
-```
-changed_files: list[str] | None  # Auto-detected from VCS
-base: str = "HEAD~1"
-repo_root: str | None
-```
-
-### Community Tools
-
-#### `list_communities_tool`
-```
-sort_by: str = "size"    # size, cohesion, name
-min_size: int = 0
-repo_root: str | None
-detail_level: str = "standard"
-```
-
-#### `get_community_tool`
-```
-community_name: str | None   # Name to search (partial match)
-community_id: int | None     # Database ID
-include_members: bool = False
-repo_root: str | None
-```
-
-#### `get_architecture_overview_tool`
-```
-repo_root: str | None
-detail_level: str = "minimal"    # "minimal" compact default, "standard" full detail
-```
-Minimal responses may include compact estimated `context_savings` metadata.
-
-### Graph Health and Architecture Tools
-
-#### `get_hub_nodes_tool`
-```
-top_n: int = 10
-repo_root: str | None
-```
-
-#### `get_bridge_nodes_tool`
-```
-top_n: int = 10
-repo_root: str | None
-```
-
-#### `get_knowledge_gaps_tool`
-```
-repo_root: str | None
-```
-
-#### `get_surprising_connections_tool`
-```
-top_n: int = 15
-repo_root: str | None
-```
-
-#### `get_suggested_questions_tool`
-```
-repo_root: str | None
-```
-
-### Change Analysis and Refactoring Tools
-
-#### `detect_changes_tool`
-```
-base: str = "HEAD~1"
-changed_files: list[str] | None
-include_source: bool = False
-max_depth: int = 2
-repo_root: str | None
-detail_level: str = "standard"
-```
-Primary tool for code review. Maps changed files to affected functions, flows, communities, and test coverage gaps. Returns risk scores and prioritized review items.
-Relevant responses may include compact estimated `context_savings` metadata.
-
-#### `refactor_tool`
-```
-mode: str = "rename"         # "rename", "dead_code", or "suggest"
-old_name: str | None         # (rename) Current symbol name
-new_name: str | None         # (rename) New name
-kind: str | None             # (dead_code) Function or Class
-file_pattern: str | None     # (dead_code) Filter by file path substring
-repo_root: str | None
-```
-
-#### `apply_refactor_tool`
-```
-refactor_id: str             # ID from prior refactor_tool call
-repo_root: str | None
-dry_run: bool = False        # Return diff without writing files
-```
-
-### Wiki Tools
-
-#### `generate_wiki_tool`
-```
-repo_root: str | None
-force: bool = False          # Regenerate all pages even if unchanged
-```
-
-#### `get_wiki_page_tool`
-```
-community_name: str          # Community name to look up
-repo_root: str | None
-```
-
-### Multi-Repo Tools
-
-#### `list_repos_tool`
-```
-(no parameters)
-```
-
-#### `cross_repo_search_tool`
-```
-query: str
-kind: str | None
-limit: int = 20
-```
-
-## MCP Prompts (5 workflow templates)
-
-### `review_changes`
-Pre-commit review workflow using detect_changes, affected_flows, and test gaps.
-```
-base: str = "HEAD~1"
-```
-
-### `architecture_map`
-Architecture documentation using communities, flows, and Mermaid diagrams.
-
-### `debug_issue`
-Guided debugging using search, flow tracing, and recent changes.
-```
-description: str = ""
-```
-
-### `onboard_developer`
-New developer orientation using stats, architecture, and critical flows.
-
-### `pre_merge_check`
-PR readiness check with risk scoring, test gaps, and dead code detection.
-```
-base: str = "HEAD~1"
-```
+Complete reference for all review-analyzer CLI commands and MCP tools.
 
 ## CLI Commands
 
-```bash
-# Setup
-code-review-graph install           # Configure detected AI coding platforms (alias: init)
-code-review-graph install --dry-run # Preview without writing files
-code-review-graph install --platform codex  # Configure one platform
+### `review-analyzer --version`
 
-# Build and update
-code-review-graph build                        # Full build
-code-review-graph build --skip-flows           # Parse + signatures + FTS only
-code-review-graph build --skip-postprocess     # Raw parse only
-code-review-graph update                       # Incremental update
-code-review-graph update --base origin/main    # Custom base ref
-code-review-graph update --brief               # Update graph + show risk panel
-code-review-graph update --brief --verify      # ...and cross-check vs tiktoken
-code-review-graph postprocess                  # Re-run flows, communities, FTS
-code-review-graph embed --provider local       # Compute vector embeddings for semantic search
-code-review-graph update --embedding-provider local --embedding-model all-MiniLM-L6-v2
-                                                # Explicitly refresh an existing index (default: off)
-
-# Monitor and inspect
-code-review-graph status                       # Graph statistics
-code-review-graph watch                        # Auto-update on file changes
-code-review-graph visualize                    # Generate interactive HTML graph
-code-review-graph visualize --format graphml   # Export GraphML
-code-review-graph visualize --serve            # Serve graph.html on localhost:8765
-
-# Analysis
-code-review-graph detect-changes               # Risk-scored change analysis
-code-review-graph detect-changes --base HEAD~3 # Custom base ref
-code-review-graph detect-changes --brief       # Compact panel with token-savings estimate
-code-review-graph detect-changes --brief --verify  # ...and cross-check vs tiktoken
-code-review-graph detect-changes --churn       # Add opt-in change-frequency risk
-
-# detect-changes vs update --brief — which one?
-# • detect-changes --brief: read-only. Asks "what's the impact of my current
-#   changes against the existing graph?" Fast (~1s). Use this when the graph
-#   is already up to date (the default, if you have hooks installed).
-# • update --brief: re-parses your changed files into the graph FIRST, then
-#   runs the same analysis at the end. Use this after a rebase, a big
-#   change set, or whenever you suspect the graph is stale.
-# Both end with an identical "Token Savings" panel.
-
-# Wiki
-code-review-graph wiki                         # Generate markdown wiki from communities
-
-# Multi-repo
-code-review-graph register <path> [--alias name]  # Register a repository
-code-review-graph unregister <path_or_alias>       # Remove from registry
-code-review-graph repos                            # List registered repositories
-
-# Daemon (multi-repo watcher) — included with install, no extra dependencies
-code-review-graph daemon start [--foreground]       # Start the watch daemon
-code-review-graph daemon stop                       # Stop the daemon
-code-review-graph daemon restart [--foreground]     # Restart the daemon
-code-review-graph daemon status                     # Show daemon status and repos
-code-review-graph daemon logs [--repo ALIAS] [--follow]  # View daemon or per-repo logs
-code-review-graph daemon add <path> [--alias NAME]  # Add a repo to daemon config
-code-review-graph daemon remove <path_or_alias>     # Remove a repo from daemon config
-
-# Evaluation
-code-review-graph eval                         # Run evaluation benchmarks
-
-# Server
-code-review-graph serve                        # Start MCP server (stdio)
-code-review-graph serve --http                 # Streamable HTTP on localhost:5555
-code-review-graph serve --tools query_graph_tool,detect_changes_tool  # Tool allowlist
-code-review-graph mcp                          # Alias for serve
-```
-
-## Standalone Daemon CLI (`crg-daemon`)
-
-The `crg-daemon` command is included with every `code-review-graph` installation — no
-separate install required. It is also available as a standalone entry point. It mirrors the
-`code-review-graph daemon` subcommands:
+Display the installed version:
 
 ```bash
-crg-daemon start [--foreground]       # Start the multi-repo watch daemon
-crg-daemon stop                       # Stop the daemon and all watcher processes
-crg-daemon restart [--foreground]     # Restart (stop + start)
-crg-daemon status                     # Show daemon status, repos, and process liveness
-crg-daemon logs [--repo ALIAS] [-f] [-n N]  # Tail daemon or per-repo log files
-crg-daemon add <path> [--alias NAME]  # Add a repository to watch.toml
-crg-daemon remove <path_or_alias>     # Remove a repository from watch.toml
+review-analyzer --version
 ```
 
-### Configuration
+### `review-analyzer --help`
 
-The daemon reads its configuration from `~/.code-review-graph/watch.toml`:
+Show help information:
 
-```toml
-session_name = "crg-watch"   # logical daemon name
-log_dir = "~/.code-review-graph/logs"
-poll_interval = 2            # seconds between config file polls
-
-[[repos]]
-path = "/home/user/project-a"
-alias = "project-a"
-
-[[repos]]
-path = "/home/user/project-b"
-alias = "project-b"
+```bash
+review-analyzer --help
 ```
 
-The daemon spawns one `code-review-graph watch` child process per repo,
-managed via `subprocess.Popen`. It monitors the config file for changes and
-automatically reconciles child processes (starting/stopping as repos are
-added or removed). Health checks run every 30 seconds and automatically
-restart dead watchers. No external dependencies (tmux, screen, etc.) are
-required.
+## Core Commands
+
+### `build`
+
+Build or update the code analysis graph.
+
+**Syntax:**
+
+```bash
+review-analyzer build [OPTIONS]
+```
+
+**Options:**
+
+- `--repo PATH` - Repository path to analyze (default: current directory)
+- `--full` - Perform a full rebuild instead of incremental update
+
+**Examples:**
+
+```bash
+# Build graph for current directory
+review-analyzer build
+
+# Full rebuild
+review-analyzer build --full
+
+# Build for specific repository
+review-analyzer build --repo /path/to/project
+```
+
+**What it does:**
+
+- Scans all source files in the repository
+- Parses files using Tree-sitter to extract AST nodes
+- Builds a knowledge graph with nodes (files, classes, functions) and edges (calls, imports, inheritance)
+- Stores the graph in `.review-analyzer/graph.db`
+
+### `query`
+
+Query the code graph for structural relationships.
+
+**Syntax:**
+
+```bash
+review-analyzer query <PATTERN> <NODE_ID> [OPTIONS]
+```
+
+**Patterns:**
+
+- `callers_of` - Find functions that call the target
+- `callees_of` - Find functions called by the target
+- `imports_of` - Find modules imported by the target
+- `importers_of` - Find modules that import the target
+- `tests_for` - Find tests related to the target
+
+**Arguments:**
+
+- `PATTERN` - Query pattern (required)
+- `NODE_ID` - Target node identifier: function name, class name, or module name (required)
+
+**Options:**
+
+- `--repo PATH` - Repository path (default: current directory)
+
+**Examples:**
+
+```bash
+# Find who calls parse_file
+review-analyzer query callers_of parse_file
+
+# Find what parse_file calls
+review-analyzer query callees_of parse_file
+
+# Find imports of a module
+review-analyzer query imports_of review_analyzer.parser
+
+# Find tests for a function
+review-analyzer query tests_for parse_file
+```
+
+### `install`
+
+Install MCP server configuration for AI coding platforms.
+
+**Syntax:**
+
+```bash
+review-analyzer install [OPTIONS]
+```
+
+**Options:**
+
+- `--platform PLATFORM` - Target platform: `claude`, `cursor`, or `all` (default: `all`)
+
+**Examples:**
+
+```bash
+# Install for all platforms
+review-analyzer install
+
+# Install for Claude Desktop only
+review-analyzer install --platform claude
+
+# Install for Cursor only
+review-analyzer install --platform cursor
+```
+
+**What it does:**
+
+- Creates `.mcp.json` for Claude Desktop
+- Sets up configuration for Cursor IDE
+- Prepares MCP server to launch automatically when AI assistant starts
+
+### `uninstall`
+
+Remove MCP server configuration.
+
+**Syntax:**
+
+```bash
+review-analyzer uninstall [OPTIONS]
+```
+
+**Options:**
+
+- `--repo PATH` - Repository path (default: current directory)
+
+**Examples:**
+
+```bash
+# Uninstall from current directory
+review-analyzer uninstall
+
+# Uninstall from specific repository
+review-analyzer uninstall --repo /path/to/project
+```
+
+### `serve`
+
+Start the MCP server manually.
+
+**Syntax:**
+
+```bash
+review-analyzer serve [OPTIONS]
+```
+
+**Options:**
+
+- `--repo PATH` - Repository root path (default: current directory)
+
+**Examples:**
+
+```bash
+# Start server for current directory
+review-analyzer serve
+
+# Start server for specific repository
+review-analyzer serve --repo /path/to/project
+```
+
+**What it does:**
+
+- Starts an MCP server using stdio transport
+- Exposes all MCP tools to the connected client
+- Waits for JSON-RPC messages and responds with tool results
+
+### `status`
+
+Display graph statistics and health information.
+
+**Syntax:**
+
+```bash
+review-analyzer status [OPTIONS]
+```
+
+**Options:**
+
+- `--repo PATH` - Repository path (default: current directory)
+
+**Examples:**
+
+```bash
+# Show status for current directory
+review-analyzer status
+
+# Show status for specific repository
+review-analyzer status --repo /path/to/project
+```
+
+**What it shows:**
+
+- Number of indexed files
+- Number of nodes (functions, classes, modules)
+- Number of edges (calls, imports, inheritance)
+- Graph database location and size
+
+## MCP Tools
+
+When running as an MCP server, the following tools are exposed to AI assistants.
+
+### Core Query Tools
+
+#### `query_graph_tool`
+
+Query the code graph for relationships.
+
+**Parameters:**
+
+- `pattern` (string, required) - Query pattern: `callers_of`, `callees_of`, `imports_of`, `importers_of`, `tests_for`
+- `node_id` (string, optional) - Target node identifier (function/class/module name)
+- `repo_root` (string, optional) - Repository root path (auto-detected if omitted)
+
+**Returns:**
+
+Dictionary with query results including matched nodes and relationships.
+
+**Example:**
+
+```python
+query_graph_tool(
+    pattern="callers_of",
+    node_id="parse_file",
+    repo_root="/path/to/project"
+)
+```
+
+#### `semantic_search_nodes_tool`
+
+Search for nodes by name or keyword.
+
+**Parameters:**
+
+- `query` (string, required) - Search query (function/class/module name or keyword)
+- `limit` (int, optional) - Maximum results to return (default: 10)
+- `repo_root` (string, optional) - Repository root path (auto-detected if omitted)
+
+**Returns:**
+
+Dictionary with search results including matched nodes and metadata.
+
+**Example:**
+
+```python
+semantic_search_nodes_tool(
+    query="authentication",
+    limit=20,
+    repo_root="/path/to/project"
+)
+```
+
+### Review and Analysis Tools
+
+#### `detect_changes_tool`
+
+Detect code changes and analyze their impact.
+
+**Parameters:**
+
+- `base` (string, optional) - Git ref to diff against (default: `HEAD~1`)
+- `repo_root` (string, optional) - Repository root path (auto-detected if omitted)
+
+**Returns:**
+
+Dictionary with detected changes and risk assessment.
+
+**Example:**
+
+```python
+detect_changes_tool(
+    base="main",
+    repo_root="/path/to/project"
+)
+```
+
+#### `get_review_context_tool`
+
+Get review context for changed files.
+
+**Parameters:**
+
+- `changed_files` (list[str], optional) - List of changed file paths (auto-detected from git if omitted)
+- `repo_root` (string, optional) - Repository root path (auto-detected if omitted)
+
+**Returns:**
+
+Dictionary with review context including file contents and metadata.
+
+**Example:**
+
+```python
+get_review_context_tool(
+    changed_files=["src/parser.py", "src/graph.py"],
+    repo_root="/path/to/project"
+)
+```
+
+#### `get_impact_radius_tool`
+
+Get the impact radius of a code change.
+
+**Parameters:**
+
+- `node_id` (string, required) - Target node identifier (function/class name)
+- `max_depth` (int, optional) - Maximum traversal depth (default: 3)
+- `repo_root` (string, optional) - Repository root path (auto-detected if omitted)
+
+**Returns:**
+
+Dictionary with impact analysis including affected nodes.
+
+**Example:**
+
+```python
+get_impact_radius_tool(
+    node_id="parse_file",
+    max_depth=3,
+    repo_root="/path/to/project"
+)
+```
+
+#### `get_affected_flows_tool`
+
+Get execution flows affected by changes.
+
+**Parameters:**
+
+- `changed_nodes` (list[str], optional) - List of changed node identifiers (auto-detected from git if omitted)
+- `repo_root` (string, optional) - Repository root path (auto-detected if omitted)
+
+**Returns:**
+
+Dictionary with affected execution flows.
+
+**Example:**
+
+```python
+get_affected_flows_tool(
+    changed_nodes=["parse_file", "CodeGraph.add_node"],
+    repo_root="/path/to/project"
+)
+```
+
+### Architecture Tools
+
+#### `get_architecture_overview_tool`
+
+Get high-level architecture overview of the codebase.
+
+**Parameters:**
+
+- `repo_root` (string, optional) - Repository root path (auto-detected if omitted)
+
+**Returns:**
+
+Dictionary with architecture overview and component summaries.
+
+**Example:**
+
+```python
+get_architecture_overview_tool(
+    repo_root="/path/to/project"
+)
+```
+
+#### `list_communities_tool`
+
+List detected code communities/clusters.
+
+**Parameters:**
+
+- `repo_root` (string, optional) - Repository root path (auto-detected if omitted)
+
+**Returns:**
+
+Dictionary with list of communities and their members.
+
+**Example:**
+
+```python
+list_communities_tool(
+    repo_root="/path/to/project"
+)
+```
+
+### Refactoring Tools
+
+#### `plan_rename_tool`
+
+Plan a refactoring rename operation.
+
+**Parameters:**
+
+- `old_name` (string, required) - Current symbol name
+- `new_name` (string, required) - Desired new symbol name
+- `repo_root` (string, optional) - Repository root path (auto-detected if omitted)
+
+**Returns:**
+
+Dictionary with rename plan including affected locations.
+
+**Example:**
+
+```python
+plan_rename_tool(
+    old_name="parse_file",
+    new_name="parse_source_file",
+    repo_root="/path/to/project"
+)
+```
+
+#### `find_dead_code_tool`
+
+Find potentially unused code (dead code).
+
+**Parameters:**
+
+- `repo_root` (string, optional) - Repository root path (auto-detected if omitted)
+
+**Returns:**
+
+Dictionary with list of potentially dead code entities.
+
+**Example:**
+
+```python
+find_dead_code_tool(
+    repo_root="/path/to/project"
+)
+```
+
+## Exit Codes
+
+- `0` - Success
+- `1` - General error or invalid usage
+- `2` - Python version check failed (requires Python 3.10+)
+
+## Environment Variables
+
+- `REVIEW_ANALYZER_DATA_DIR` - Override graph storage location (default: `.review-analyzer/`)
+- `REVIEW_ANALYZER_LOG_LEVEL` - Set logging level: `DEBUG`, `INFO`, `WARNING`, `ERROR` (default: `INFO`)
+
+## See Also
+
+- [Usage Guide](USAGE.md) - Detailed usage instructions
+- [FAQ](FAQ.md) - Frequently asked questions
+- [Troubleshooting](TROUBLESHOOTING.md) - Common issues and solutions

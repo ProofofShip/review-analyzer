@@ -1,179 +1,265 @@
-# Code Review Graph — User Guide
+# Usage Guide
 
-**Applies to:** v2.3.6
+This guide provides detailed instructions for using review-analyzer to analyze your codebase structure and support code review workflows.
 
 ## Installation
 
-```bash
-pip install code-review-graph
-code-review-graph install    # auto-detects and configures all supported platforms
-code-review-graph build      # parse your codebase
-```
+### Basic Installation
 
-`install` detects which AI coding tools you have, writes the correct MCP configuration for each one, and installs platform-native hooks where supported. Restart your editor/tool after installing.
-
-To target a specific platform instead of auto-detecting all:
+Install review-analyzer using pip:
 
 ```bash
-code-review-graph install --platform codex
-code-review-graph install --platform cursor
-code-review-graph install --platform claude-code
-code-review-graph install --platform codebuddy
+pip install review-analyzer
 ```
 
-### Supported Platforms
+### From Source
 
-| Platform | Config file |
-|----------|-------------|
-| **Codex** | `~/.codex/config.toml` + `~/.codex/hooks.json` |
-| **Claude Code** | `.mcp.json` + `.claude/settings.json` |
-| **CodeBuddy Code** | `.mcp.json` + `CODEBUDDY.md` + `.codebuddy/settings.json` + `.codebuddy/skills/<name>/SKILL.md` |
-| **Cursor** | `.cursor/mcp.json` |
-| **Windsurf** | `~/.codeium/windsurf/mcp_config.json` |
-| **Zed** | `.zed/settings.json` |
-| **Continue** | `.continue/config.json` |
-| **OpenCode** | `opencode.jsonc` (preferred) or `opencode.json` |
-| **Antigravity** | `~/.gemini/antigravity/mcp_config.json` |
-| **Gemini CLI** | `.gemini/settings.json` |
-| **Qwen Code** | `~/.qwen/settings.json` |
-| **Kiro** | `.kiro/settings/mcp.json` |
-| **Qoder** | `.qoder/mcp.json` |
-| **GitHub Copilot** | `.vscode/mcp.json` |
-| **GitHub Copilot CLI** | `~/.copilot/mcp-config.json` |
-
-The CodeBuddy project layout follows its official documentation for
-[MCP configuration](https://www.codebuddy.ai/docs/cli/mcp),
-[skills](https://www.codebuddy.ai/docs/cli/skills), and
-[hooks](https://www.codebuddy.ai/docs/cli/hooks). The shared `.mcp.json` is
-merged with JSONC awareness, while hook commands resolve the repository at
-runtime so committed settings do not contain one developer's checkout path.
-
-## Core Workflow
-
-### 1. Build the graph (first time only)
-```
-/code-review-graph:build-graph
-```
-Parses your entire codebase. Takes ~10s for 500 files.
-
-### 2. Review changes (daily use)
-```
-/code-review-graph:review-delta
-```
-Reviews only files changed since last commit plus the graph-derived impact radius. Relevant review and impact responses include compact estimated `context_savings` metadata. Across the 6 benchmark repositories, graph queries use ~82x fewer tokens per question (median; range 38x–528x) than reading the whole corpus — see the [README benchmarks](../README.md#benchmarks) and [REPRODUCING.md](REPRODUCING.md) for the methodology.
-
-### 3. Review a PR
-```
-/code-review-graph:review-pr
-```
-Comprehensive structural review of a branch diff with blast-radius analysis.
-
-### 4. Watch mode (optional)
-```bash
-code-review-graph watch
-```
-Auto-updates the graph on every file save. Zero manual work.
-
-### 5. Visualize the graph (optional)
-```bash
-code-review-graph visualize
-open .code-review-graph/graph.html
-```
-Interactive D3.js force-directed graph. Starts collapsed (File nodes only) — click a file to expand its children. Use the search bar to filter, and click legend edge types to toggle visibility.
-
-### 6. Semantic search (optional)
-```bash
-pip install "code-review-graph[embeddings]"
-```
-Then use `embed_graph_tool` to compute vectors. `semantic_search_nodes_tool` automatically uses vector similarity when matching embeddings are available and falls back to keyword/FTS search otherwise.
-
-Embedding providers are local sentence-transformers, OpenAI-compatible endpoints, Google Gemini, and MiniMax. Local embeddings use `CRG_EMBEDDING_MODEL`; OpenAI-compatible providers use `CRG_OPENAI_BASE_URL`, `CRG_OPENAI_API_KEY`, and `CRG_OPENAI_MODEL`. Cloud providers are opt-in and print an egress warning unless `CRG_ACCEPT_CLOUD_EMBEDDINGS=1` is set.
-
-Function/class documentation summaries are included in embedding text. For a
-graph created by an older release, run a full build once before re-embedding so
-all files gain that metadata. Embedding refresh after build/update/watch is
-always default-off; opt in with an exact provider and model, for example:
+Clone and install from the repository:
 
 ```bash
-code-review-graph build \
-  --embedding-provider local \
-  --embedding-model all-MiniLM-L6-v2
+git clone https://github.com/FrankDan77/review-analyzer.git
+cd review-analyzer
+pip install -e .
 ```
 
-The same two options work with `update`, `postprocess`, and `watch`. They must be
-provided together. A refresh only updates a previously embedded graph, refuses
-to migrate vectors to a different provider/model/endpoint, purges deleted-node
-vectors, and degrades provider or transport failures to graph-build warnings.
+### Verify Installation
 
-### 7. Detect changes with risk scoring (v2)
-```
-Ask your MCP client: "Review my recent changes with risk scoring"
-```
-Uses `detect_changes_tool` to map diffs to affected functions, flows, communities, and test gaps.
-
-### 8. Explore architecture (v2)
-```
-Ask your MCP client: "Show me the architecture of this project"
-```
-Uses `get_architecture_overview_tool` for community-based architecture map with coupling warnings.
-
-### 9. Generate wiki (v2)
-```bash
-code-review-graph wiki
-```
-Creates markdown wiki pages for each detected community in `.code-review-graph/wiki/`.
-
-### 10. Multi-repo search (v2)
-```bash
-code-review-graph register /path/to/other/repo --alias mylib
-```
-Then use `cross_repo_search_tool` to search across all registered repositories.
-
-## Context Savings
-
-CRG reduces review context by sending graph-derived structural context instead of broad file dumps. The exact reduction depends on the repository and change shape. The evaluation runner reports the current benchmark data used in the README:
+Check that the installation was successful:
 
 ```bash
-code-review-graph eval --all
+review-analyzer --version
 ```
 
-Since v2.3.4, review and impact tools include compact `context_savings` metadata. In v2.3.5 the CLI surfaces this as a boxed `Token Savings` panel on both `detect-changes --brief` and `update --brief`, with a per-category breakdown (Functions / Tests / Risk / Other) that sums exactly to the graph response size. Add `--verify` to cross-check the displayed numbers against OpenAI's `cl100k_base` tokenizer (requires `pip install tiktoken`). All numbers are labelled estimated because they use a conservative approximation rather than model-specific tokenisation; calibration shows the estimate stays within ~1% of real GPT-4 tokens in aggregate. Small single-file changes can occasionally use more context than the raw file because graph metadata has overhead.
+## Getting Started
 
-## Supported Languages
+### Step 1: Configure MCP Integration
 
-The parser currently covers Python, JavaScript, TypeScript/TSX, Go, Rust, Java, C/C++, C#, VB.NET, Ruby, Kotlin, Swift, PHP, Scala, Solidity, Dart, R, Perl, Lua/Luau, Objective-C, shell scripts, Elixir, Zig, PowerShell, Julia, ReScript, GDScript, Nix, Verilog/SystemVerilog, SQL, Vue/Svelte single-file components, Astro files parsed through the TypeScript parser, Jupyter/Databricks notebooks (`.ipynb`), and Perl XS files (`.xs`).
+Install MCP server configuration for your AI coding platform:
 
-Extension-less scripts are detected by shebang for common bash/sh/zsh/ksh/dash/ash, Python, Node, Ruby, Perl, Lua, Rscript, and PHP interpreters.
-
-Languages not covered yet can be added without a fork via a `.code-review-graph/languages.toml` config — see [CUSTOM_LANGUAGES.md](CUSTOM_LANGUAGES.md).
-
-## What Gets Indexed
-
-- **Nodes**: Files, Classes, Functions/Methods, Types, Tests
-- **Edges**: CALLS, IMPORTS_FROM, INHERITS, IMPLEMENTS, CONTAINS, TESTED_BY, DEPENDS_ON
-
-See [schema.md](schema.md) for full details.
-
-## Ignore Patterns
-
-By default, these paths are excluded from indexing:
-
-```
-.code-review-graph/**    node_modules/**    .git/**
-__pycache__/**           *.pyc              .venv/**
-venv/**                  dist/**            build/**
-.next/**                 target/**          *.min.js
-*.min.css                *.map              *.lock
-package-lock.json        yarn.lock          *.db
-*.sqlite                 *.db-journal
+```bash
+cd /path/to/your/project
+review-analyzer install
 ```
 
-To add custom patterns, create a `.code-review-graphignore` file in your repo root (same syntax as `.gitignore`):
+This command:
+- Creates `.mcp.json` for Claude Desktop integration
+- Sets up configuration files for Cursor and other supported platforms
+- Prepares the MCP server to run when your AI assistant starts
+
+**Supported Platforms:**
+- Claude Desktop
+- Cursor IDE
+- Other MCP-compatible AI coding assistants
+
+To install for a specific platform only:
+
+```bash
+review-analyzer install --platform claude
+review-analyzer install --platform cursor
+```
+
+### Step 2: Start Using MCP Tools
+
+Once configured, your AI assistant can use the review-analyzer MCP tools automatically. The tools provide:
+
+- **Graph queries** - Find callers, callees, imports, and tests
+- **Search** - Locate functions and classes by name
+- **Change analysis** - Detect changes and analyze impact
+- **Architecture insights** - Understand code structure and communities
+- **Refactoring support** - Plan renames and find dead code
+
+### Step 3: Build the Graph (Optional CLI)
+
+You can also build the graph manually using the CLI:
+
+```bash
+review-analyzer build
+```
+
+This parses your codebase and creates the structural graph that powers all queries.
+
+### Step 4: Check Status
+
+View graph statistics:
+
+```bash
+review-analyzer status
+```
+
+## Core Workflows
+
+### Querying Code Relationships
+
+Use the `query` command to explore relationships in your codebase:
+
+**Find who calls a function:**
+
+```bash
+review-analyzer query callers_of my_function
+```
+
+**Find what a function calls:**
+
+```bash
+review-analyzer query callees_of my_function
+```
+
+**Find imports:**
+
+```bash
+review-analyzer query imports_of my_module
+```
+
+**Find what imports a module:**
+
+```bash
+review-analyzer query importers_of my_module
+```
+
+**Find tests for a function:**
+
+```bash
+review-analyzer query tests_for my_function
+```
+
+### Using MCP Tools
+
+When working with an AI assistant that has MCP integration:
+
+**Query the graph:**
 
 ```
-generated/**
-vendor/**
-*.generated.ts
+Use query_graph_tool to find callers of parse_file
 ```
 
-In git repos, indexing is based on tracked files (`git ls-files`), so gitignored files are skipped automatically. Use `.code-review-graphignore` to exclude tracked files or when git isn't available.
+**Search for code:**
+
+```
+Use semantic_search_nodes_tool to find authentication-related functions
+```
+
+**Analyze changes:**
+
+```
+Use detect_changes_tool to analyze the impact of my recent changes
+```
+
+**Get architecture overview:**
+
+```
+Use get_architecture_overview_tool to show me the high-level structure
+```
+
+### Graph Building
+
+**Full rebuild:**
+
+```bash
+review-analyzer build --full
+```
+
+Parses all files in the repository, regardless of what was previously indexed.
+
+**Incremental update:**
+
+```bash
+review-analyzer build
+```
+
+Only re-parses files that have changed since the last build.
+
+**Specify a repository:**
+
+```bash
+review-analyzer build --repo /path/to/project
+```
+
+## Advanced Usage
+
+### Running the MCP Server Manually
+
+Start the MCP server in standalone mode:
+
+```bash
+review-analyzer serve
+```
+
+The server communicates via stdio and waits for JSON-RPC messages from an MCP client.
+
+**Specify repository root:**
+
+```bash
+review-analyzer serve --repo /path/to/project
+```
+
+### Configuration
+
+Configuration can be specified via:
+
+1. **Environment variables** (highest priority)
+2. **pyproject.toml** in the repository root
+3. **Default values**
+
+#### Environment Variables
+
+- `REVIEW_ANALYZER_DATA_DIR` - Override graph storage location (default: `.review-analyzer/`)
+- `REVIEW_ANALYZER_LOG_LEVEL` - Set logging level: `DEBUG`, `INFO`, `WARNING`, `ERROR`
+
+#### Configuration File
+
+Add a `[tool.review-analyzer]` section to your `pyproject.toml`:
+
+```toml
+[tool.review-analyzer]
+# Directory for storing the graph database
+cache_dir = ".review-analyzer"
+
+# Default traversal depth for impact analysis
+default_max_depth = 3
+
+# File patterns to ignore during indexing
+ignore_patterns = [
+    "**/node_modules/**",
+    "**/__pycache__/**",
+    "**/dist/**",
+    "**/build/**",
+    "**/.git/**",
+]
+```
+
+### Supported File Types
+
+review-analyzer uses Tree-sitter for parsing and supports:
+
+- **Python** (`.py`)
+- **JavaScript** (`.js`, `.jsx`)
+- **TypeScript** (`.ts`, `.tsx`)
+- **Go** (`.go`)
+- **Rust** (`.rs`)
+- **Java** (`.java`)
+- **C/C++** (`.c`, `.cpp`, `.h`, `.hpp`)
+- **C#** (`.cs`)
+- **Ruby** (`.rb`)
+- **PHP** (`.php`)
+
+Additional languages can be supported through Tree-sitter grammar extensions.
+
+## Uninstalling
+
+To remove MCP configuration:
+
+```bash
+review-analyzer uninstall
+```
+
+To completely remove review-analyzer:
+
+```bash
+pip uninstall review-analyzer
+```
+
+## Next Steps
+
+- Review the [Commands Reference](COMMANDS.md) for detailed command documentation
+- Check the [FAQ](FAQ.md) for common questions
+- See [Troubleshooting](TROUBLESHOOTING.md) if you encounter issues
